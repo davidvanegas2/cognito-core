@@ -113,6 +113,13 @@ app, then signs in again to show that auth now returns a **`SOFTWARE_TOKEN_MFA`
 challenge** instead of tokens — and completes it with a fresh code. This is the exact
 challenge/response dance the Hosted UI hides from you in module 02.
 
+> **TOTP codes are single-use.** The code used to register the device
+> (`verify-software-token`) can't be reused to answer the sign-in challenge — Cognito
+> rejects it with `ExpiredCodeException: "...already been used once."` Because a code
+> stays the same for its whole 30-second window, the script **waits for the next window**
+> before answering step 6 (you'll see a short "waiting for the next TOTP window…" pause).
+> That pause is the lesson: one code, one use.
+
 > Need `oathtool`? `brew install oath-toolkit` (macOS) / `apt-get install oathtool`.
 
 ---

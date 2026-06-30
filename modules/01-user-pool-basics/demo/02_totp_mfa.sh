@@ -73,8 +73,12 @@ ok "challenge: $CHALLENGE   (no tokens issued yet)"
 echo
 
 say "6) respond-to-auth-challenge — answer with a FRESH code"
-# Codes rotate every 30s; oathtool gives us the one valid right now.
-CODE2="$(totp_now "$SECRET")"
+# TOTP codes are single-use. The code from step 3 was already consumed by
+# verify-software-token, and two reads in the same 30s window return the SAME
+# digits — so reusing it now yields ExpiredCodeException ("already been used
+# once"). Wait for the window to roll to a genuinely different code first.
+warn "waiting for the next TOTP window so we don't reuse the code from step 3…"
+CODE2="$(next_totp "$SECRET" "$CODE")"
 ok "fresh code: $CODE2"
 RESP="$(aws cognito-idp respond-to-auth-challenge \
   --region "$REGION" \

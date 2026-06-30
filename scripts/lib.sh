@@ -65,3 +65,24 @@ totp_now() {
   need oathtool
   oathtool --totp --base32 "$1"
 }
+
+# Wait for the TOTP window to roll over to a code DIFFERENT from one you've
+# already used, then echo the new code. TOTP codes are single-use: Cognito
+# rejects a code it has already accepted (ExpiredCodeException, "already been
+# used once"), even within its 30s validity window. Two reads inside the same
+# window return the same digits, so after consuming a code (e.g. in
+# verify-software-token) you must wait for the next window before reusing the
+# seed for a challenge response.
+#
+# Polls instead of a blind `sleep 30` so we wait the minimum necessary time and
+# it's robust at window boundaries.
+# Usage: next_totp <base32_seed> <code_already_used>
+next_totp() {
+  need oathtool
+  local seed="$1" used="$2" code
+  while :; do
+    code="$(oathtool --totp --base32 "$seed")"
+    [ "$code" != "$used" ] && { printf '%s' "$code"; return 0; }
+    sleep 1
+  done
+}
