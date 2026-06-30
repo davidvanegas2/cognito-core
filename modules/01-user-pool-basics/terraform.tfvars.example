@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars and edit if you like the defaults are fine for the workshop.
+aws_region   = "us-east-1"
+project_name = "cognito-core"
+
+# Leave the *_lambda_arn variables unset — module 03 manages those.
