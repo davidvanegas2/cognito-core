@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Run this once before starting the workshop. It checks that every tool the
+# lessons need is installed and that your AWS credentials work, then prints a
+# short cost reminder. It changes NOTHING in your account.
+
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$HERE/lib.sh"
+
+say "Checking required tools…"
+require_tools terraform aws jq python3
+ok "terraform: $(terraform version | head -1)"
+ok "aws cli:   $(aws --version 2>&1)"
+ok "jq:        $(jq --version)"
+ok "python3:   $(python3 --version)"
+
+# oathtool is only needed for the TOTP MFA demo in module 01.
+if command -v oathtool >/dev/null 2>&1; then
+  ok "oathtool:  $(oathtool --version | head -1)"
+else
+  warn "oathtool not found — needed only for the TOTP MFA demo (module 01)."
+  warn "  macOS:  brew install oath-toolkit"
+  warn "  Debian: sudo apt-get install oathtool"
+fi
+
+say "Checking AWS credentials…"
+require_aws_creds
+ident=$(aws sts get-caller-identity --output json)
+ok "Authenticated as: $(echo "$ident" | jq -r .Arn)"
+ok "Account:          $(echo "$ident" | jq -r .Account)"
+region="${AWS_REGION:-${AWS_DEFAULT_REGION:-$(aws configure get region 2>/dev/null || echo 'us-east-1')}}"
+ok "Region:           ${region}"
+
+cat <<'EOF'
+
+────────────────────────────────────────────────────────────────────────
+💰  COST REMINDER
+  • Cognito User Pools (Essentials tier): 10,000 MAU/month free, forever.
+  • Cognito Identity Pools: free. DynamoDB on-demand & a tiny S3 bucket:
+    trivially within free tier for a few test users.
+  • This workshop is $0 as long as you:
+      – stay under 10k monthly active users (you will, with a few testers),
+      – do NOT enable the Plus tier / threat protection (we never do),
+      – DESTROY each module when you are done (04 → 03 → 02 → 01).
+  • TOTP MFA is used (free). SMS MFA (SNS) and bulk email (SES) DO cost —
+    they are documented in the lessons but not deployed.
+────────────────────────────────────────────────────────────────────────
+
+You're ready. Start with modules/01-user-pool-basics/README.md
+EOF

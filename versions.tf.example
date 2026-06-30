@@ -1,0 +1,38 @@
+# Reference copy of the provider/version block each module uses.
+# Every module ships its own versions.tf with this same content so it can be
+# initialized and applied independently. Kept here as documentation of the
+# shared baseline — you do not need to copy it manually.
+
+terraform {
+  required_version = ">= 1.13.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0" # 6.x ships user_pool_tier, web_authn_configuration, managed_login_version, and aws_cognito_managed_login_branding
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.4"
+    }
+  }
+}
+
+# Region is taken from the AWS CLI environment (AWS_REGION / profile) and the
+# `aws_region` variable. We never hardcode credentials — standard AWS provider
+# credential chain applies (env vars, shared config, SSO, etc.).
+provider "aws" {
+  region = var.aws_region
+
+  default_tags {
+    tags = {
+      Project   = var.project_name
+      ManagedBy = "terraform"
+      Workshop  = "cognito-core"
+    }
+  }
+}
