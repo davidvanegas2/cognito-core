@@ -31,11 +31,11 @@ ACCESS_TOKEN="$(echo "$AUTH" | jq -r '.AuthenticationResult.AccessToken')"
 echo
 
 say "ID token — look for tenant / app_role"
-python3 "$DECODE" "$ID_TOKEN" | jq '{tenant, app_role, email, token_use}'
+python3 "$DECODE" --json "$ID_TOKEN" | jq '{tenant, app_role, email, token_use}'
 echo
 
 say "ACCESS token — the same custom claims, on the token your APIs validate"
-python3 "$DECODE" "$ACCESS_TOKEN" | jq '{tenant, app_role, token_use, scope}'
+python3 "$DECODE" --json "$ACCESS_TOKEN" | jq '{tenant, app_role, token_use, scope}'
 echo
 ok "Custom claims injected into BOTH tokens by the V2 pre-token-generation trigger 🎉"
 warn "Try an admin user: re-run with  ./03_inspect_custom_claims.sh admin@example.com  (after signing that user up)"
