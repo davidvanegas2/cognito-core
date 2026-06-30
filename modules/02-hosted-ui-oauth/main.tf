@@ -27,9 +27,21 @@ resource "random_id" "domain" {
 }
 
 locals {
+  # Cognito domain prefixes may NOT contain the reserved word "cognito"
+  # (case-insensitive) — and our project_name is literally "cognito-core", so a
+  # naive "${project_name}-..." prefix is rejected with InvalidParameterException.
+  # Strip any "cognito" occurrences, collapse the resulting double hyphens, and
+  # trim stray leading/trailing hyphens. "cognito-core" -> "core".
+  project_slug = trim(
+    replace(replace(lower(local.project_name), "cognito", ""), "--", "-"),
+    "-",
+  )
+  # Fall back to "app" if stripping left nothing (e.g. project_name == "cognito").
+  domain_base = local.project_slug != "" ? local.project_slug : "app"
+
   domain_prefix = coalesce(
     var.domain_prefix_override,
-    "${local.project_name}-${random_id.domain.hex}",
+    "${local.domain_base}-auth-${random_id.domain.hex}",
   )
 }
 

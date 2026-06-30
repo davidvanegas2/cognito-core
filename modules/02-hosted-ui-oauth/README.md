@@ -53,6 +53,12 @@ gets you an ID token); `email`/`profile` add those claims.
 - `aws_cognito_user_pool_domain.main` — a **Cognito prefix domain**
   (`<prefix>.auth.<region>.amazoncognito.com`). Prefix domains are free: no ACM cert, no
   Route 53. The prefix is randomized to avoid global collisions.
+  > **Reserved word gotcha:** a domain prefix may **not contain the substring `cognito`**
+  > (case-insensitive) — AWS rejects it with `InvalidParameterException: Domain cannot
+  > contain reserved word: cognito`. Since this repo's `project_name` defaults to
+  > `cognito-core`, the module strips `cognito` out and builds the prefix as
+  > `<slug>-auth-<random>` (e.g. `core-auth-1f69f3`). Set `domain_prefix_override` for a
+  > fully custom prefix — just keep `cognito` out of it.
 - `aws_cognito_user_pool_client.web` — a **public** OAuth client: `code` flow enabled,
   scopes `openid email profile`, our callback/logout URLs, `ALLOW_USER_AUTH` so the
   modern choice-based sign-in (incl. passkeys) works in the UI.
