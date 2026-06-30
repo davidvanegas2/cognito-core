@@ -20,12 +20,42 @@ AWS credentials** from STS. Those credentials carry an **IAM role** you define, 
 user can call AWS services *directly* (S3, DynamoDB, etc.) with permissions you control,
 **no backend in the request path**.
 
+> **Real-life analogy.** The wristband from module 01 gets you *into* the hotel and
+> proves who you are — but it doesn't open any doors. The **Identity Pool is the
+> keycard kiosk**: show your wristband, and it hands you a keycard programmed to open
+> exactly *your* room (and no one else's), valid for a few hours. The kiosk staff (Cognito)
+> never sees your room number written down anywhere central — the keycard-maker (IAM)
+> derives "your room" from "you" at the moment it's cut, using your own ID as the
+> variable. That's the `${cognito-identity.amazonaws.com:sub}` trick below.
+
 **The enhanced (simplified) flow** — what the demo uses:
 
-```
-  ID token ──(GetId)──────────────────────▶ IdentityId  (stable per user)
-  ID token + IdentityId ──(GetCredentialsForIdentity)──▶ temporary AWS creds
-  creds ──▶ call S3 / STS / … directly
+```mermaid
+sequenceDiagram
+    actor U as User / app
+    participant UP as User Pool<br/>(module 01)
+    participant IDP as Identity Pool
+    participant STS as AWS STS
+    participant S3 as S3 bucket
+
+    U->>UP: InitiateAuth (USER_PASSWORD_AUTH)
+    UP-->>U: ID token (proof of who you are)
+
+    U->>IDP: GetId(ID token)
+    Note over IDP: checks the token came from a pool/client<br/>this identity pool actually trusts
+    IDP-->>U: IdentityId (stable per user, e.g. us-east-1:abcd…)
+
+    U->>IDP: GetCredentialsForIdentity(IdentityId, ID token)
+    IDP->>STS: AssumeRoleWithWebIdentity<br/>(aud=this pool, amr=authenticated — injected, not user-supplied)
+    STS-->>IDP: temporary AccessKeyId/SecretKey/SessionToken
+    IDP-->>U: temporary AWS credentials (~1hr)
+
+    U->>S3: PutObject s3://bucket/private/IdentityId/file<br/>(signed with the temp creds)
+    Note over S3: IAM policy variable<br/>${cognito-identity.amazonaws.com:sub}<br/>resolves to MY OWN IdentityId
+    S3-->>U: ✅ allowed (it's my own prefix)
+
+    U->>S3: PutObject s3://bucket/private/SOMEONE_ELSE/file
+    S3-->>U: ❌ AccessDenied — IAM, not app code, blocked this
 ```
 
 (There's also a "basic/classic" flow — `GetOpenIdToken` → `AssumeRoleWithWebIdentity` —

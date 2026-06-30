@@ -19,9 +19,18 @@ Pool** (module 04). Keeping those two separate in your head is the single most
 important Cognito concept, and the most common source of confusion. Say it out loud:
 **User Pool = who you are; Identity Pool = what AWS access you get.**
 
+> **Real-life analogy.** A User Pool is a hotel's **front desk**: it checks your ID,
+> hands you a wristband (the tokens) proving who you are and that you checked in, and
+> remembers your reservation. It does **not** decide which rooms you can enter — that's
+> a separate system (the keycard reader / Identity Pool in module 04) that trusts the
+> wristband and grants room-specific access. Two different jobs, two different systems,
+> on purpose.
+
 **App clients.** Applications never talk to the pool directly; they talk through an
-**app client**. A client is a configuration surface: which auth flows are allowed,
-token lifetimes, OAuth settings, and whether it has a **secret**.
+**app client** — think of it as a *named guest list* the front desk keeps per
+application ("the mobile app", "the website", "our CLI tool"), each with its own rules
+about what it's allowed to do. A client is a configuration surface: which auth flows are
+allowed, token lifetimes, OAuth settings, and whether it has a **secret**.
 
 - A **public client** (no secret) is for code that runs where a secret can't be hidden —
   browsers, mobile apps, and… CLI demos. We use one here so you don't have to compute a
@@ -31,15 +40,36 @@ token lifetimes, OAuth settings, and whether it has a **secret**.
   unlocks the machine-to-machine `client_credentials` grant. Out of scope here, but
   `scripts/lib.sh` has a `secret_hash` helper if you want to explore.
 
+```mermaid
+flowchart LR
+    subgraph Pool["User Pool — the directory + IdP"]
+        Users[("User directory\n(accounts, passwords,\nMFA settings)")]
+    end
+
+    subgraph Clients["App clients — per-application guest lists"]
+        Public["Public client\n(no secret)\nCLI demo / SPA / mobile"]
+        Confidential["Confidential client\n(has secret)\nserver-side app"]
+    end
+
+    Public -->|"USER_PASSWORD_AUTH\nUSER_SRP_AUTH"| Pool
+    Confidential -->|"+ SECRET_HASH\non every call"| Pool
+    Pool -->|"issues JWTs"| Tokens[("ID / Access /\nRefresh tokens")]
+```
+
 **The three tokens.** A successful sign-in returns:
 
-| Token | What it's for | `token_use` |
-|-------|---------------|-------------|
-| **ID token** | *Identity* — claims about the user (email, sub, custom claims). For your app to know who signed in. | `id` |
-| **Access token** | *Authorization* — presented to APIs/resources. Scopes & groups live here. | `access` |
-| **Refresh token** | Long-lived; exchanged for new ID/access tokens without re-prompting. | — |
+| Token | What it's for | `token_use` | Real-life equivalent |
+|-------|---------------|-------------|------------------------|
+| **ID token** | *Identity* — claims about the user (email, sub, custom claims). For your app to know who signed in. | `id` | Your hotel wristband printed with your name |
+| **Access token** | *Authorization* — presented to APIs/resources. Scopes & groups live here. | `access` | The wristband's color, which tells staff what's included (pool access, breakfast, spa) |
+| **Refresh token** | Long-lived; exchanged for new ID/access tokens without re-prompting. | — | Your hotel keycard at the desk — swap it for a fresh wristband without checking in again |
 
-We'll decode the first two on camera and point at the claims.
+A JWT (JSON Web Token) is just three base64url parts joined by dots —
+`header.payload.signature` — where the payload is the claims (the facts Cognito is
+asserting) and the signature is Cognito's cryptographic promise that those claims
+haven't been tampered with. `decode_jwt.py` in this module's `demo/` folder splits and
+decodes exactly those parts so you can read the claims as plain JSON. We'll decode the
+ID and access tokens on camera and point at the claims.
 
 **Auth flows** — how a client proves the user's identity:
 
@@ -121,6 +151,42 @@ challenge/response dance the Hosted UI hides from you in module 02.
 > That pause is the lesson: one code, one use.
 
 > Need `oathtool`? `brew install oath-toolkit` (macOS) / `apt-get install oathtool`.
+
+**The whole lifecycle, end to end** — this is what the two demo scripts actually do
+against the live pool:
+
+```mermaid
+sequenceDiagram
+    actor U as User (CLI demo)
+    participant C as App client (public)
+    participant P as User Pool
+
+    U->>C: sign-up (email + password)
+    C->>P: SignUp
+    P-->>C: UserConfirmed=false (UNCONFIRMED)
+    Note over P: real app: emails a 6-digit code here.<br/>We use AdminConfirmSignUp instead so the<br/>demo needs no inbox.
+    C->>P: AdminConfirmSignUp
+    P-->>C: confirmed ✅
+
+    U->>C: sign in (email + password)
+    C->>P: InitiateAuth (USER_PASSWORD_AUTH)
+    P-->>C: ID token + Access token + Refresh token
+
+    Note over U,P: --- demo 2: turn on TOTP MFA ---
+    C->>P: AssociateSoftwareToken (using the access token)
+    P-->>C: TOTP secret (base32)
+    U->>U: oathtool generates a 6-digit code<br/>(stand-in for an authenticator app)
+    C->>P: VerifySoftwareToken(code)
+    P-->>C: SUCCESS — device registered
+    C->>P: SetUserMFAPreference(TOTP enabled+preferred)
+
+    U->>C: sign in again
+    C->>P: InitiateAuth (USER_PASSWORD_AUTH)
+    P-->>C: Challenge: SOFTWARE_TOKEN_MFA (no tokens yet!)
+    U->>U: wait for the next 30s TOTP window<br/>(a code can't be reused)
+    C->>P: RespondToAuthChallenge(fresh code)
+    P-->>C: ID token + Access token + Refresh token 🎉
+```
 
 ---
 

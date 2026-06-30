@@ -16,6 +16,14 @@ in the auth flow. Cognito sends an event, your function returns a (possibly muta
 event, and Cognito continues. Because it's synchronous, raising an exception can *abort*
 the operation — that's how gatekeeping works.
 
+> **Real-life analogy.** Picture the hotel front desk again, but now it's a **franchise**
+> that lets you bolt on your own staff at specific checkpoints: someone standing at the
+> door who checks ID *before* anyone is allowed to start checking in (Pre Sign-up),
+> someone in the back office who files a copy of every confirmed reservation into your
+> own ledger (Post Confirmation), and someone who stamps extra permissions onto the
+> wristband right before it's handed over (Pre Token Generation). The front desk still
+> runs the show — your staff just intercepts specific moments.
+
 There are ~11 trigger points. We build the three highest-value ones, each illustrating a
 different real use case:
 
@@ -24,6 +32,35 @@ different real use case:
 | **Pre Sign-up** | before the user is created | **Gatekeeping** — reject emails outside an allowlist; **auto-confirm** trusted users so they skip the email-code step. |
 | **Post Confirmation** | after the user is confirmed | **Auto-provisioning** — create the user's profile row in DynamoDB. |
 | **Pre Token Generation** | before tokens are issued | **Custom claims** — stamp `tenant` / `app_role` into the tokens so your APIs can authorize without a DB lookup. |
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant P as User Pool
+    participant L1 as λ Pre Sign-up
+    participant L2 as λ Post Confirmation
+    participant DDB as DynamoDB<br/>(users table)
+    participant L3 as λ Pre Token Generation
+
+    U->>P: SignUp(email, password)
+    P->>L1: invoke (request.userAttributes)
+    alt email domain not allowed
+        L1-->>P: raise exception
+        P-->>U: ❌ Sign-up denied (Lambda's message)
+    else email domain allowed
+        L1-->>P: response.autoConfirmUser = true
+        P-->>U: ✅ user created + auto-confirmed
+
+        P->>L2: invoke (confirmed user's attributes)
+        L2->>DDB: PutItem {sub, email, source, created_at}
+        L2-->>P: return event (no error = continue)
+
+        U->>P: InitiateAuth (sign in)
+        P->>L3: invoke (V2_0: idToken + accessToken context)
+        L3-->>P: claimsAndScopeOverrideDetails<br/>{tenant, app_role} for BOTH tokens
+        P-->>U: ID token + Access token<br/>(now carrying tenant/app_role)
+    end
+```
 
 **The event/response contract** (Pre Sign-up example): Cognito sends
 `request.userAttributes`; your function sets `response.autoConfirmUser` /
@@ -67,6 +104,26 @@ does **not** attach the triggers directly. Instead:
 This is an honest, real-world demonstration of composing Terraform configurations — and
 it keeps a single owner per resource. (The generated file is git-ignored; deleting it and
 re-applying 01 cleanly *detaches* the triggers.)
+
+```mermaid
+flowchart LR
+    subgraph M03["module 03 (this module)"]
+        TF03["terraform apply"] --> Build["Lambdas + IAM roles +\nDynamoDB table + invoke perms"]
+        Build --> Gen["writes ARNs to\n../01-user-pool-basics/01.auto.tfvars"]
+    end
+
+    subgraph M01["module 01 (owns the pool)"]
+        AutoVars["01.auto.tfvars\n(generated, git-ignored)"] --> TF01["terraform apply\n(auto-loads *.auto.tfvars)"]
+        TF01 --> Attach["dynamic lambda_config block\nattaches the 3 ARNs to the pool"]
+    end
+
+    Gen -.->|"file lands here"| AutoVars
+```
+
+Why not let module 03 attach the triggers itself? Because that would mean **two
+Terraform configurations fighting over the same `aws_cognito_user_pool` resource** —
+the classic split-ownership trap. Generating a file that module 01 *chooses* to read
+keeps one module per resource, at the cost of an explicit two-step apply.
 
 ---
 

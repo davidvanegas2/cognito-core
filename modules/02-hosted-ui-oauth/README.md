@@ -22,14 +22,33 @@ formally deprecated, but Managed Login is the 2026 standard, so that's what we d
 (`managed_login_version = 2`). Managed Login requires the Essentials/Plus tier — our
 pool is already Essentials, and it's still free under 10k MAU.
 
+> **Real-life analogy.** Think of a hotel that no longer lets every partner app build
+> its own front desk. Instead, **one staffed desk in the lobby** (the Hosted UI) handles
+> every check-in — ID checks, two-factor verification, lost-key recovery — for any app
+> that wants to use the hotel. Your app never touches the guest's password; it just
+> sends the guest to the lobby and gets a claim ticket back when they're done. That
+> claim ticket is the **authorization code** below.
+
 **OAuth2 authorization-code flow with PKCE** — the part your app actually implements:
 
-```
-  app ──(1) redirect to /oauth2/authorize?…&code_challenge=… ──▶ Hosted UI
-  user ──(2) signs in (password / MFA / passkey) in the browser
-  Hosted UI ──(3) redirect back to your callback with ?code=… ──▶ app
-  app ──(4) POST /oauth2/token  (code + code_verifier) ──────────▶ Cognito
-  Cognito ──(5) returns id_token / access_token / refresh_token ─▶ app
+```mermaid
+sequenceDiagram
+    actor User
+    participant App as Your app<br/>(login.py)
+    participant UI as Managed Login<br/>(Hosted UI)
+    participant TE as Cognito<br/>/oauth2/token
+
+    Note over App: generate code_verifier (random secret)<br/>code_challenge = SHA256(code_verifier)
+
+    App->>UI: (1) redirect to /oauth2/authorize?<br/>client_id&code_challenge&redirect_uri&scope
+    UI->>User: show Managed Login page
+    User->>UI: (2) sign in (password / MFA / passkey)
+    UI-->>App: (3) redirect to redirect_uri?code=AUTH_CODE
+    Note over App,UI: the code is a short-lived,<br/>single-use "claim ticket" —<br/>useless without the verifier
+
+    App->>TE: (4) POST /oauth2/token<br/>{code, code_verifier, client_id}
+    Note over TE: Cognito recomputes SHA256(code_verifier)<br/>and checks it matches the original<br/>code_challenge from step 1
+    TE-->>App: (5) id_token + access_token + refresh_token
 ```
 
 - **Why a code, then an exchange?** The code is a short-lived, single-use coupon that
@@ -38,13 +57,16 @@ pool is already Essentials, and it's still free under 10k MAU.
 - **Why PKCE?** Public clients (SPAs, mobile, our demo) have no secret to authenticate
   the token exchange. PKCE substitutes a per-request proof: the app sends a hashed
   `code_challenge` up front and the matching `code_verifier` at exchange time, so a
-  stolen code is useless without the verifier. **PKCE is mandatory for public clients in
-  2026** — don't ship the implicit (`token`) flow.
+  stolen code is useless without the verifier — like a claim ticket that only works if
+  you also know a secret word you whispered when you got it. **PKCE is mandatory for
+  public clients in 2026** — don't ship the implicit (`token`) flow.
 - **`redirect_uri`** must exactly match one of the client's registered `callback_urls`.
   We register `http://localhost:8080/callback` so the demo can capture the code locally.
 
 **Scopes.** We request `openid email profile`. `openid` is what makes this OIDC (and
-gets you an ID token); `email`/`profile` add those claims.
+gets you an ID token); `email`/`profile` add those claims. Scopes are like checking
+boxes on a release form: each one tells Cognito which categories of claims it's allowed
+to hand back in the tokens.
 
 ---
 
