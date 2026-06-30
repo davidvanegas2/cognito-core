@@ -89,23 +89,22 @@ resource "aws_cognito_user_pool_client" "web" {
 }
 
 # ---- Managed Login branding -------------------------------------------------
-# We deliberately DON'T declare an aws_cognito_managed_login_branding resource.
-# Setting managed_login_version = 2 on the domain (above) already activates
-# Managed Login with Cognito's default styling — enough to demo the modern UI on
-# camera with zero extra config.
+# REQUIRED for Managed Login (managed_login_version = 2): unlike the classic
+# Hosted UI (v1), Managed Login renders from a branding *style* that must exist
+# for the app client. Without it, the sign-in page shows "Login pages
+# unavailable — Please contact an administrator." So we create one.
 #
-# Why no explicit branding resource? With more than one app client in a pool
-# (we have the module-01 `cli` client plus this `web` client), the provider has
-# a known refetch bug that makes the SECOND `terraform plan` fail when only some
-# clients have a branding resource (hashicorp/terraform-provider-aws#44188).
-# Re-planning is routine in a workshop, so we avoid the trap entirely.
+# use_cognito_provided_values = true applies Cognito's default Managed Login
+# styling — zero config, enough to demo the modern UI. To customize colors/logos,
+# either supply a `settings` JSON document here or use the console's no-code
+# visual editor (App integration -> your client -> Managed login -> Edit).
 #
-# To customize colors/logos, use the no-code visual editor in the Cognito
-# console (App integration -> your client -> Managed login -> Edit), or — if you
-# want it in Terraform and accept the caveat above — add:
-#
-#   resource "aws_cognito_managed_login_branding" "web" {
-#     user_pool_id                = local.user_pool_id
-#     client_id                   = aws_cognito_user_pool_client.web.id
-#     use_cognito_provided_values = true   # or supply a `settings` JSON document
-#   }
+# Note on provider issue #44188 (second `terraform plan` failing when a pool has
+# multiple clients but only some are branded): it does NOT bite us — this is the
+# pool's only branded client, so the provider's per-client refetch stays
+# consistent. Only add branding for additional clients if you accept that caveat.
+resource "aws_cognito_managed_login_branding" "web" {
+  user_pool_id                = local.user_pool_id
+  client_id                   = aws_cognito_user_pool_client.web.id
+  use_cognito_provided_values = true
+}

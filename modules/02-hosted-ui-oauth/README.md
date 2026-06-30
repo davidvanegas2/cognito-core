@@ -62,15 +62,19 @@ gets you an ID token); `email`/`profile` add those claims.
 - `aws_cognito_user_pool_client.web` — a **public** OAuth client: `code` flow enabled,
   scopes `openid email profile`, our callback/logout URLs, `ALLOW_USER_AUTH` so the
   modern choice-based sign-in (incl. passkeys) works in the UI.
+- `aws_cognito_managed_login_branding.web` — applies Cognito's default Managed Login
+  styling (`use_cognito_provided_values = true`).
 
-`managed_login_version = 2` on the domain is all you need to get the modern Managed Login
-experience with **default branding** — no separate resource required. To customize
-colors/logos, use the console's no-code visual editor (*App integration → client →
-Managed login → Edit*). There *is* an `aws_cognito_managed_login_branding` resource, but
-we skip it on purpose: with more than one client in a pool, a provider refetch bug
-([#44188](https://github.com/hashicorp/terraform-provider-aws/issues/44188)) makes the
-second `terraform plan` fail — annoying in a workshop where you re-plan constantly. The
-commented-out block in `main.tf` shows how to add it if you want it.
+> **Why branding is required.** With `managed_login_version = 2`, Cognito renders the
+> sign-in page from a **branding style that must exist for the app client**. The classic
+> Hosted UI (v1) didn't need one; Managed Login (v2) does. Skip it and the page shows
+> *"Login pages unavailable — Please contact an administrator."* To customize colors/logos,
+> supply a `settings` JSON document or use the console's no-code visual editor
+> (*App integration → client → Managed login → Edit*).
+>
+> *(Provider issue [#44188](https://github.com/hashicorp/terraform-provider-aws/issues/44188)
+> — second `terraform plan` failing — only affects pools with **multiple branded** clients;
+> this is the pool's only branded client, so it doesn't apply here.)*
 
 > ⚠️ **Orphan risk:** the **domain** is its own resource and the #1 cleanup gotcha. A
 > pool won't delete while it owns a domain, and there's only one domain per pool, so a
