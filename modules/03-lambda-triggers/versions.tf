@@ -20,6 +20,11 @@ terraform {
 provider "aws" {
   region = local.aws_region
 
+  # Account guard: use a specific profile and/or refuse the wrong account.
+  # Both null by default (no restriction). See variables.tf + the README.
+  profile             = var.aws_profile
+  allowed_account_ids = var.expected_account_id == null ? [] : [var.expected_account_id]
+
   default_tags {
     tags = {
       Project   = local.project_name

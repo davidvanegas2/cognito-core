@@ -10,6 +10,23 @@ variable "project_name" {
   default     = "cognito-core"
 }
 
+# --- Account guard (recommended) ------------------------------------------
+# Set both (easiest via env vars: TF_VAR_expected_account_id, TF_VAR_aws_profile)
+# so Terraform uses a known profile AND hard-fails if the resolved credentials
+# belong to any other AWS account. Both default to null = off (repo stays
+# clone-and-go). See the top-level README, "Targeting the right account".
+variable "expected_account_id" {
+  description = "If set, Terraform refuses to plan/apply unless the active credentials resolve to this 12-digit account ID."
+  type        = string
+  default     = null
+}
+
+variable "aws_profile" {
+  description = "If set, the AWS provider uses this named profile (e.g. an SSO profile) instead of the ambient credential chain."
+  type        = string
+  default     = null
+}
+
 # --- Lambda trigger wiring (populated by module 03) -----------------------
 # These default to null, so module 01 stands alone with no triggers attached.
 # Module 03 generates `01.auto.tfvars` with these ARNs and you re-apply module

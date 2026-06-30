@@ -56,9 +56,57 @@ It verifies tooling + credentials and prints the cost reminder. It changes nothi
 
 ---
 
+## 🎯 Targeting the right account
+
+`terraform apply` deploys to whatever account the AWS credential chain resolves to —
+silently. Before applying, make that explicit so you never deploy into a work/client
+account by accident.
+
+**1. Confirm what you're pointed at (ground truth, from AWS — not a config guess):**
+
+```bash
+export AWS_PROFILE=my-personal-sso     # the profile for your personal account
+aws sso login --profile "$AWS_PROFILE" # if it's an IAM Identity Center / SSO profile
+aws sts get-caller-identity            # prints the real Account / Arn — eyeball the Account
+```
+
+> Tip: for an SSO profile, the account is also written in `~/.aws/config` as
+> `sso_account_id`. But `get-caller-identity` is the definitive check — it asks AWS.
+
+**2. Turn on the account guard (recommended).** Every module's provider reads two
+optional variables. Set them once as env vars and they apply to all four modules:
+
+```bash
+export TF_VAR_aws_profile=my-personal-sso       # provider uses this profile explicitly
+export TF_VAR_expected_account_id=123456789012  # your personal account's 12-digit ID
+```
+
+With `expected_account_id` set, Terraform calls `allowed_account_ids` under the hood and
+**hard-fails `plan`/`apply` if the resolved credentials belong to any other account** —
+turning a silent mis-deploy into a loud error. `preflight.sh` makes the same check up
+front and prints `Account matches ✓` (or aborts). Both default to off (`null`) so the
+repo still clones-and-runs without configuration.
+
+You can also pin them per module in `terraform.tfvars` instead of env vars — see each
+module's `terraform.tfvars.example`.
+
+**Why this matters here:** a typical machine has several profiles (personal + client +
+prod). The guard ensures *this* workshop only ever lands in the one account you named.
+
+---
+
 ## Setup & suggested teaching order
 
-Work one module at a time, in numeric order. Inside each module:
+First, point at the right account (see the section above):
+
+```bash
+export AWS_PROFILE=my-personal-sso              # and: aws sso login --profile "$AWS_PROFILE"
+export TF_VAR_aws_profile=my-personal-sso
+export TF_VAR_expected_account_id=123456789012  # the guard — Terraform refuses any other account
+./scripts/preflight.sh                          # confirms "Account matches ✓"
+```
+
+Then work one module at a time, in numeric order. Inside each module:
 
 ```bash
 cd modules/01-user-pool-basics

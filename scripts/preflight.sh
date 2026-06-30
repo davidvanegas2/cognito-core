@@ -26,10 +26,25 @@ fi
 say "Checking AWS credentials…"
 require_aws_creds
 ident=$(aws sts get-caller-identity --output json)
+account="$(echo "$ident" | jq -r .Account)"
 ok "Authenticated as: $(echo "$ident" | jq -r .Arn)"
-ok "Account:          $(echo "$ident" | jq -r .Account)"
+ok "Account:          ${account}"
+[ -n "${AWS_PROFILE:-}" ] && ok "Profile:          ${AWS_PROFILE}"
 region="${AWS_REGION:-${AWS_DEFAULT_REGION:-$(aws configure get region 2>/dev/null || echo 'us-east-1')}}"
 ok "Region:           ${region}"
+
+# Optional account assertion: if you've set the guard env var, confirm we're on
+# the right account BEFORE any terraform apply. (Terraform also enforces this via
+# allowed_account_ids — this is the friendly early check.)
+if [ -n "${TF_VAR_expected_account_id:-}" ]; then
+  if [ "${account}" = "${TF_VAR_expected_account_id}" ]; then
+    ok "Account matches TF_VAR_expected_account_id ✓"
+  else
+    die "WRONG ACCOUNT: credentials resolve to ${account}, but TF_VAR_expected_account_id=${TF_VAR_expected_account_id}. Pick the right profile before applying."
+  fi
+else
+  warn "No TF_VAR_expected_account_id set — the account guard is OFF. See README 'Targeting the right account' to enable it."
+fi
 
 cat <<'EOF'
 
