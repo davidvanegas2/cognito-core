@@ -1,0 +1,7 @@
+# Defaults work out of the box. Override callback/logout URLs if you wire up
+# your own local app. The domain prefix is randomized to avoid collisions; pin
+# it only if you want a stable URL.
+
+# callback_urls          = ["http://localhost:8080/callback", "https://oauth.pstmn.io/v1/callback"]
+# logout_urls            = ["http://localhost:8080/"]
+# domain_prefix_override = "my-cognito-workshop"
