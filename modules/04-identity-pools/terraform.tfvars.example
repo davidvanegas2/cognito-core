@@ -1,0 +1,4 @@
+# No required variables — module 04 reads everything from module 01's state.
+# Pin the bucket name only if you want a stable, predictable name.
+
+# bucket_name_override = "my-cognito-workshop-idpool"
