@@ -23,6 +23,18 @@ else
   warn "  Debian: sudo apt-get install oathtool"
 fi
 
+# Python TLS trust store: the python.org macOS build ships its own OpenSSL and
+# won't verify HTTPS until its CA bundle is installed. The OAuth token exchange
+# (module 02) and boto3 (module 04) fail with CERTIFICATE_VERIFY_FAILED without
+# it. Catch it here rather than mid-demo.
+if python3 -c "import ssl,os,sys; sys.exit(0 if os.path.exists(ssl.get_default_verify_paths().openssl_cafile or '') else 1)" 2>/dev/null; then
+  ok "python TLS CA bundle present"
+else
+  warn "python3 has no CA bundle — HTTPS calls will fail (CERTIFICATE_VERIFY_FAILED)."
+  warn "  Fix (python.org build): run  /Applications/Python\\ 3.X/Install\\ Certificates.command"
+  warn "  Or:  python3 -m pip install --upgrade certifi"
+fi
+
 say "Checking AWS credentials…"
 require_aws_creds
 ident=$(aws sts get-caller-identity --output json)

@@ -114,6 +114,14 @@ module 01), and notice the modern Managed Login styling. This is also where **pa
 and **email one-time-code** sign-in actually work — the things we could only configure,
 not demo, from the CLI in module 01.
 
+> **Troubleshooting — `CERTIFICATE_VERIFY_FAILED` at the token exchange.** If the browser
+> login succeeds but `login.py` crashes with `ssl.SSLCertVerificationError: ... unable to
+> get local issuer certificate`, your Python has no CA trust store (common with the
+> python.org macOS build). Install it once:
+> `/Applications/Python\ 3.X/Install\ Certificates.command` (or
+> `python3 -m pip install --upgrade certifi`), then re-run. `scripts/preflight.sh` now
+> checks for this up front. Module 04's boto3 demo needs the same fix.
+
 ---
 
 ## Recording outline (suggested beats)

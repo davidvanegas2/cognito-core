@@ -62,10 +62,16 @@ class _CodeCatcher(http.server.BaseHTTPRequestHandler):
         params = urllib.parse.parse_qs(qs)
         _CodeCatcher.code = params.get("code", [None])[0]
         self.send_response(200)
-        self.send_header("Content-Type", "text/html")
+        # charset=utf-8 so the ✅ renders correctly (without it browsers assume
+        # Latin-1 and show mojibake like "âœ…").
+        self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
         msg = "✅ Got the auth code. You can close this tab and return to the terminal."
-        self.wfile.write(f"<html><body style='font-family:sans-serif'>{msg}</body></html>".encode())
+        body = (
+            "<html><head><meta charset='utf-8'></head>"
+            f"<body style='font-family:sans-serif;font-size:1.2rem;padding:2rem'>{msg}</body></html>"
+        )
+        self.wfile.write(body.encode("utf-8"))
 
     def log_message(self, *_):  # silence the default logging
         pass
