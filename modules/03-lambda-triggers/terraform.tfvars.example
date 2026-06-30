@@ -1,0 +1,6 @@
+# Which email domains the Pre Sign-up trigger accepts. The demo scripts assume
+# "example.com" is allowed and some other domain is rejected.
+allowed_email_domains = ["example.com"]
+
+# CloudWatch Logs retention for the trigger functions.
+log_retention_days = 7
